@@ -28,7 +28,7 @@ import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 
 public class HttpHelper {
-    private static final Duration defaultTimeout = Duration.ofSeconds(60_000);
+    private static final Duration defaultTimeout = Duration.ofSeconds(60);
     private static final OkHttpClient __client = getDefaultOkHttpClient();
     private static final List<X509Certificate> ACCEPTED_UNSAFE_CERTIFICATE_LIST = new ArrayList<>();
     private static final OkHttpClient __unsafeClient = getUnsafeOkHttpClient();
