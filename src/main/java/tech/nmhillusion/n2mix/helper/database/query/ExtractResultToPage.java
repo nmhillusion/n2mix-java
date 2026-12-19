@@ -65,10 +65,11 @@ public class ExtractResultToPage {
     }
     
     public static String toStringResultSetMetadata(ResultSetMetaData metaData) throws SQLException {
+        final int columnCount = metaData.getColumnCount();
         StringBuilder builder = new StringBuilder("[ResultSetMetaData] {");
-        builder.append("\ncolumnCount: ").append(metaData.getColumnCount());
+        builder.append("\ncolumnCount: ").append(columnCount);
         builder.append("\ncolumns: ");
-        for (int column = 1; column < metaData.getColumnCount(); ++column) {
+        for (int column = 1; column <= columnCount; ++column) {
             builder.append("\n\tname: ").append(metaData.getColumnName(column));
             builder.append("\n\ttype: ").append(metaData.getColumnTypeName(column));
             builder.append("\n\tlabel: ").append(metaData.getColumnLabel(column));

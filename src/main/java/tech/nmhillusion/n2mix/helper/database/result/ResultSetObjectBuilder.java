@@ -13,6 +13,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import static tech.nmhillusion.n2mix.helper.log.LogHelper.getLogger;
@@ -23,7 +24,7 @@ import static tech.nmhillusion.n2mix.helper.log.LogHelper.getLogger;
  * created date: 2023-09-22
  */
 public class ResultSetObjectBuilder {
-    private static final Map<String, List<Field>> FIELD_OF_CLASSES_CACHE = new TreeMap<>();
+    private static final Map<String, List<Field>> FIELD_OF_CLASSES_CACHE = new ConcurrentHashMap<>();
     private final Map<String, ThrowableFunction<Object, Object>> fieldCustomConverters = new TreeMap<>();
     private final List<String> allColumnNamesCache = new ArrayList<>();
     private final Map<String, Optional<String>> fieldColumnNameMapCache = new TreeMap<>();
@@ -69,20 +70,21 @@ public class ResultSetObjectBuilder {
     }
 
     private <T> List<Field> getFieldsOfClass(Class<T> mainClass) {
-        if (FIELD_OF_CLASSES_CACHE.containsKey(mainClass.getName())) {
-            return FIELD_OF_CLASSES_CACHE.get(mainClass.getName());
+        final String className = mainClass.getName();
+        final List<Field> cachedFieldList = FIELD_OF_CLASSES_CACHE.get(className);
+        if (cachedFieldList != null) {
+            return cachedFieldList;
         }
 
-        getLogger(this).debug("really read fields of class " + mainClass.getName());
+        getLogger(this).debug("really read fields of class " + className);
         final List<Field> fieldList = Stream.of(
                         mainClass.getDeclaredFields()
                 )
                 .filter(it -> !it.isAnnotationPresent(IgnoredField.class))
                 .toList();
 
-        FIELD_OF_CLASSES_CACHE.put(mainClass.getName(), fieldList);
-
-        return fieldList;
+        final List<Field> existingFieldList = FIELD_OF_CLASSES_CACHE.putIfAbsent(className, fieldList);
+        return existingFieldList != null ? existingFieldList : fieldList;
     }
 
     private Optional<String> getColumnNameFromField(Field field_, List<String> allColumnNames) {
