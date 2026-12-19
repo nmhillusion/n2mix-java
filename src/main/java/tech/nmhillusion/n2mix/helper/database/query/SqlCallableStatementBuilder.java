@@ -30,9 +30,15 @@ public class SqlCallableStatementBuilder {
     private String procedureName;
     private Optional<Integer> returnTypeOpt = Optional.empty();
     private boolean hasSetCallType = false;
+    private static volatile boolean defaultLogLiteralSql = Boolean.getBoolean("n2mix.db.log.literalSql");
+    private boolean isLogLiteralSql = defaultLogLiteralSql;
 
     public SqlCallableStatementBuilder(StatementExecutor statementExecutor) {
         this.statementExecutor = statementExecutor;
+    }
+
+    public static void setDefaultLogLiteralSql(boolean logLiteralSql) {
+        defaultLogLiteralSql = logLiteralSql;
     }
 
     /**
@@ -44,6 +50,7 @@ public class SqlCallableStatementBuilder {
      * </pre>
      **/
     public SqlCallableStatementBuilder setFunctionName(String functionName) throws SQLException {
+        requireName(functionName, "functionName");
         if (!hasSetCallType) {
             this.hasSetCallType = true;
             this.functionName = functionName;
@@ -54,6 +61,7 @@ public class SqlCallableStatementBuilder {
     }
 
     public SqlCallableStatementBuilder setProcedureName(String procedureName) throws SQLException {
+        requireName(procedureName, "procedureName");
         if (!hasSetCallType) {
             this.hasSetCallType = true;
             this.procedureName = procedureName;
@@ -68,20 +76,42 @@ public class SqlCallableStatementBuilder {
         return this;
     }
 
+    public SqlCallableStatementBuilder setIsLogLiteralSql(boolean logLiteralSql) {
+        this.isLogLiteralSql = logLiteralSql;
+        return this;
+    }
+
     public SqlCallableStatementBuilder addArgument(String argumentName, Object argumentValue) {
+        return addArgument(argumentName, argumentValue, false);
+    }
+
+    public SqlCallableStatementBuilder addArgument(String argumentName, Object argumentValue, boolean sensitive) {
+        requireName(argumentName, "argumentName");
         this.dbInputModels.add(new DbArgumentModel()
                 .setArgumentName(argumentName)
                 .setArgumentValue(argumentValue)
+                .setSensitive(sensitive)
         );
         return this;
     }
 
+    public SqlCallableStatementBuilder addSensitiveArgument(String argumentName, Object argumentValue) {
+        return addArgument(argumentName, argumentValue, true);
+    }
+
     public SqlCallableStatementBuilder registerOutParameter(String parameterName, int sqlType) {
+        requireName(parameterName, "parameterName");
         this.dbInputModels.add(new DbOutParameterModel()
                 .setParameterName(parameterName)
                 .setSqlType(sqlType)
         );
         return this;
+    }
+
+    private static void requireName(String name, String label) {
+        if (StringValidator.isBlank(name)) {
+            throw new IllegalArgumentException(label + " must not be blank");
+        }
     }
 
     private void addDbInputsToCallable(CallableStatement callableStatement) throws SQLException {
@@ -137,6 +167,25 @@ public class SqlCallableStatementBuilder {
     }
 
     private String buildQueryBuilder(@NonNull String callName) {
+        final String finalQuery = buildPlaceholderSql(callName);
+
+        {//-- Mark: LOG QUERY
+            try {
+                getLogger(this).info(finalQuery);
+                if (isLogLiteralSql) {
+                    getLogger(this).info(
+                            "[literal-sql opt-in] " + buildLiteralSql(callName)
+                    );
+                }
+            } catch (Throwable ex) {
+                getLogger(this).error(ex);
+            }
+        }
+
+        return finalQuery;
+    }
+
+    String buildPlaceholderSql(@NonNull String callName) {
         final List<String> argsStatements = new ArrayList<>();
         for (DbInputModel dbInputModel : dbInputModels) {
             argsStatements.add(
@@ -145,40 +194,36 @@ public class SqlCallableStatementBuilder {
             );
         }
 
-        final String finalQuery = "$callName($argumentList)"
+        return "$callName($argumentList)"
                 .replace("$callName", callName)
                 .replace("$argumentList", String.join(",", argsStatements));
+    }
 
-        {//-- Mark: LOG QUERY
-            try {
-                final String argumentListValue_ = dbInputModels
-                        .stream()
-                        .map((k) -> {
-                            String argv = "<Cannot obtain value of param>";
-                            try {
-                                final String rawInputValue = String.valueOf(k.getInputValue());
-                                argv = String.class.isAssignableFrom(k.getInputType())
-                                        ? "'%s'".formatted(rawInputValue.replace("'", "''"))
-                                        : rawInputValue;
-                            } catch (SQLException ex) {
-                                argv = "<Cannot obtain value of param: %s>"
-                                        .formatted(ex.getMessage());
-                            }
-                            return k.getInputName() + " => " + argv;
-                        })
-                        .collect(Collectors.joining(","));
+    String buildLiteralSql(@NonNull String callName) {
+        final String argumentListValue_ = dbInputModels
+                .stream()
+                .map((k) -> {
+                    String argv = "<Cannot obtain value of param>";
+                    try {
+                        if (k instanceof DbArgumentModel dbArgumentModel && dbArgumentModel.isSensitive()) {
+                            argv = "***";
+                        } else {
+                            final String rawInputValue = String.valueOf(k.getInputValue());
+                            argv = String.class.isAssignableFrom(k.getInputType())
+                                    ? "'%s'".formatted(rawInputValue.replace("'", "''"))
+                                    : rawInputValue;
+                        }
+                    } catch (SQLException ex) {
+                        argv = "<Cannot obtain value of param: %s>"
+                                .formatted(ex.getMessage());
+                    }
+                    return k.getInputName() + " => " + argv;
+                })
+                .collect(Collectors.joining(","));
 
-                getLogger(this).info(
-                        "$callName($argumentList)"
-                                .replace("$callName", callName)
-                                .replace("$argumentList", argumentListValue_)
-                );
-            } catch (Throwable ex) {
-                getLogger(this).error(ex);
-            }
-        }
-
-        return finalQuery;
+        return "$callName($argumentList)"
+                .replace("$callName", callName)
+                .replace("$argumentList", argumentListValue_);
     }
 
     public void build(NoReturnCallableStatementCallback noReturnCallback) throws SQLException {

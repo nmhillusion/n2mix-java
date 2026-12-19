@@ -11,6 +11,7 @@ import java.sql.SQLException;
 public class DbArgumentModel implements DbInputModel {
 	private String argumentName;
 	private Object argumentValue;
+	private boolean sensitive;
 
 	@Override
 	public String getInputName() {
@@ -42,6 +43,15 @@ public class DbArgumentModel implements DbInputModel {
 
 	public DbArgumentModel setArgumentValue(Object argumentValue) {
 		this.argumentValue = argumentValue;
+		return this;
+	}
+
+	public boolean isSensitive() {
+		return sensitive;
+	}
+
+	public DbArgumentModel setSensitive(boolean sensitive) {
+		this.sensitive = sensitive;
 		return this;
 	}
 }
