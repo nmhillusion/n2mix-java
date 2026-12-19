@@ -9,7 +9,6 @@ import tech.nmhillusion.n2mix.helper.database.query.executor.JdbcTemplateDatabas
 import tech.nmhillusion.n2mix.helper.log.LogHelper;
 
 import javax.sql.DataSource;
-import java.util.Collections;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static tech.nmhillusion.n2mix.helper.log.LogHelper.getLogger;
@@ -21,6 +20,7 @@ import static tech.nmhillusion.n2mix.helper.log.LogHelper.getLogger;
  */
 public class DatabaseHelper {
     private static final long POOL_WARNING_INTERVAL_MS = 30_000L;
+    private static final int ACTIVE_CONNECTION_WARNING_THRESHOLD = 20;
 
     private final DataSource mDataSource;
 
@@ -70,12 +70,12 @@ public class DatabaseHelper {
         } else if (JdbcTemplateDatabaseExecutor.class.isAssignableFrom(classOfExecutor)) {
             return new JdbcTemplateDatabaseExecutor(_dataSource);
         } else {
-            throw new RuntimeException("Class of executor is not supported: " + classOfExecutor);
+            throw new IllegalArgumentException("Class of executor is not supported: " + classOfExecutor);
         }
     }
 
 
-    private void warningLargeConnections() {
+    void warningLargeConnections(DataSource dataSource) {
         final long now = System.currentTimeMillis();
         final long last = lastPoolWarningTime$.get();
         if (now - last < POOL_WARNING_INTERVAL_MS
@@ -83,26 +83,25 @@ public class DatabaseHelper {
             return;
         }
 
-        for (DataSource iDataSource : Collections.singletonList(mDataSource)) {
-            doWarningLargeConnections(iDataSource);
-        }
+        doWarningLargeConnections(dataSource);
     }
 
-    private void doWarningLargeConnections(DataSource _dataSource) {
-        if (_dataSource instanceof HikariDataSource hikariDataSource) {
+    private void doWarningLargeConnections(DataSource dataSource) {
+        if (dataSource instanceof HikariDataSource hikariDataSource) {
             final HikariPoolMXBean hikariPoolMXBean = hikariDataSource.getHikariPoolMXBean();
 
-            if (null != hikariPoolMXBean &&
-                    hikariPoolMXBean.getActiveConnections() > 20
-            ) {
-                getLogger(this).warn("[dataSource] Pool Name: " + hikariDataSource.getPoolName());
-                final String dataSourceInfo =
-                        "[dataConnection] activeConnections: " + hikariPoolMXBean.getActiveConnections() +
-                                "\tidle connections: " + hikariPoolMXBean.getIdleConnections() +
-                                "\ttotal: " + hikariPoolMXBean.getTotalConnections() +
-                                "\twaiting threads: " + hikariPoolMXBean.getThreadsAwaitingConnection() +
-                                "\tpool size: " + hikariDataSource.getMaximumPoolSize();
-                getLogger(this).warn(dataSourceInfo);
+            if (null != hikariPoolMXBean) {
+                final int activeConnections = hikariPoolMXBean.getActiveConnections();
+                if (activeConnections > ACTIVE_CONNECTION_WARNING_THRESHOLD) {
+                    getLogger(this).warn("[dataSource] Pool Name: " + hikariDataSource.getPoolName());
+                    final String dataSourceInfo =
+                            "[dataConnection] activeConnections: " + activeConnections +
+                                    "\tidle connections: " + hikariPoolMXBean.getIdleConnections() +
+                                    "\ttotal: " + hikariPoolMXBean.getTotalConnections() +
+                                    "\twaiting threads: " + hikariPoolMXBean.getThreadsAwaitingConnection() +
+                                    "\tpool size: " + hikariDataSource.getMaximumPoolSize();
+                    getLogger(this).warn(dataSourceInfo);
+                }
             }
         }
     }
