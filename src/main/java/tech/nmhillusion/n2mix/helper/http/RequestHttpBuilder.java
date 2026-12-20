@@ -92,7 +92,8 @@ public class RequestHttpBuilder {
         if (X_WWW_FORM_URLENCODED.equals(mediaType)) {
             Map<String, String> params = new HashMap<String, String>();
             for (String key : requestBodyData.keySet()) {
-                params.put(key, String.valueOf(key));
+                Object value = requestBodyData.get(key);
+                params.put(key, null == value ? null : String.valueOf(value));
             }
             data = HttpHelper.buildParamsStringFromMap(params);
             return RequestBody.create(data, mediaType.getValue());

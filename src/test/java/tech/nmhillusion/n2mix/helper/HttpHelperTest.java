@@ -192,4 +192,37 @@ class HttpHelperTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void postFormUrlEncodedSendsActualValues() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        final String[] receivedBody = new String[1];
+        server.createContext("/form", exchange -> {
+            receivedBody[0] = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            byte[] responseBody = "ok".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, responseBody.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(responseBody);
+            }
+        });
+        server.setExecutor(Executors.newSingleThreadExecutor());
+        server.start();
+        try {
+            String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/form";
+            Map<String, Object> body = new HashMap<>();
+            body.put("orderId", "KB-1902");
+            body.put("note", "67=c=d;e");
+            byte[] bytes = httpHelper.post(new RequestHttpBuilder()
+                    .setUrl(url)
+                    .setBody(body, OkHttpContentType.X_WWW_FORM_URLENCODED));
+            assertEquals("ok", new String(bytes, StandardCharsets.UTF_8));
+            assertNotNull(receivedBody[0]);
+            assertTrue(receivedBody[0].contains("orderId=KB-1902"), "actual: " + receivedBody[0]);
+            assertTrue(receivedBody[0].contains("note=67%3Dc%3Dd%3Be"), "actual: " + receivedBody[0]);
+            assertFalse(receivedBody[0].contains("orderId=orderId"), "actual: " + receivedBody[0]);
+            assertFalse(receivedBody[0].contains("note=note"), "actual: " + receivedBody[0]);
+        } finally {
+            server.stop(0);
+        }
+    }
 }
