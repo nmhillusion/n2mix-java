@@ -7,7 +7,7 @@ import tech.nmhillusion.n2mix.helper.log.LogHelper;
 import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -40,7 +40,7 @@ class DateUtilTest {
         String pattern = "dd/MM/yyyy";
 
         Calendar cal = Calendar.getInstance();
-        cal.set(1998, 10, 9, 0, 0, 0);
+        cal.set(1998, Calendar.NOVEMBER, 9, 0, 0, 0);
         cal.set(Calendar.MILLISECOND, 0);
         assertEquals(cal.getTime().getTime(), DateUtil.parse(rawDate, pattern).getTime());
     }
@@ -107,32 +107,35 @@ class DateUtilTest {
             calendar_.set(2022, Calendar.SEPTEMBER, 10, 0, 0, 0);
             final Date expectedDate_ = calendar_.getTime();
 
-            final Executor executor_ = Executors.newWorkStealingPool();
-            final AtomicBoolean finishedRef = new AtomicBoolean(false);
-            final AtomicBoolean successExecution = new AtomicBoolean(true);
+            final ExecutorService executor_ = Executors.newWorkStealingPool();
+            try {
+                final AtomicBoolean finishedRef = new AtomicBoolean(false);
+                final AtomicBoolean successExecution = new AtomicBoolean(true);
 
-            for (int idx = 0; idx < MAX_TIMES; idx++) {
-                final int finalIdx = idx;
-                executor_.execute(() -> {
-                    LogHelper.getLogger(this).info("test on times #" + finalIdx);
+                for (int idx = 0; idx < MAX_TIMES; idx++) {
+                    final int finalIdx = idx;
+                    executor_.execute(() -> {
+                        LogHelper.getLogger(this).info("test on times #" + finalIdx);
 
-                    final String rawDate = "10/09/2022";
-                    final String dateFormat = "dd/MM/yyyy";
-                    if (!expectedDate_.equals(DateUtil.parse(rawDate, dateFormat))) {
-                        finishedRef.set(true);
-                        successExecution.set(false);
-                        throw new RuntimeException("Dates are not equal");
-                    }
+                        final String rawDate = "10/09/2022";
+                        final String dateFormat = "dd/MM/yyyy";
+                        if (!expectedDate_.equals(DateUtil.parse(rawDate, dateFormat))) {
+                            finishedRef.set(true);
+                            successExecution.set(false);
+                            throw new RuntimeException("Dates are not equal");
+                        }
 
-                    if (finalIdx + 1 == MAX_TIMES) {
-                        finishedRef.set(true);
-                    }
-                });
+                        if (finalIdx + 1 == MAX_TIMES) {
+                            finishedRef.set(true);
+                        }
+                    });
+                }
+                while (!finishedRef.get()) ;
+
+                assertTrue(successExecution.get());
+            } finally {
+                executor_.shutdown();
             }
-
-            while (!finishedRef.get()) ;
-
-            assertTrue(successExecution.get());
         });
 
         System.gc();
