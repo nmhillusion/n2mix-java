@@ -135,13 +135,16 @@ public class Caller {
 
         try (Response response = httpClient.newCall(request).execute()) {
             final ResponseBody responseBody = response.body();
+            if (response.isSuccessful()) {
+                return null != responseBody ? responseBody.bytes() : new byte[0];
+            }
+
+            //-- Mark: Resolve for case HTTP FAILED
             if (null == responseBody) {
                 throw new ApiResponseException(
                         new ApiErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR,
                                 "Internal Server Error",
                                 httpBuilder.getUrl() + ", method: " + httpMethod + ", responseBody is null"));
-            } else if (response.isSuccessful()) {
-                return responseBody.bytes();
             } else {
                 String rawResponse = responseBody.string();
                 LogHelper.getLogger(httpHelper).debug(httpBuilder.getUrl() + " -> rawResponse: " + rawResponse + "; httpResponse: " + response);
@@ -177,14 +180,10 @@ public class Caller {
     }
 
     private Request buildRequestFromMethod(HttpMethod httpMethod, RequestHttpBuilder requestHttpBuilder) {
-        Request okRequest = null;
-
-        if (httpMethod.equals(GET)) {
-            okRequest = requestHttpBuilder.buildGet();
-        } else if (httpMethod.equals(POST)) {
-            okRequest = requestHttpBuilder.buildPost();
+        if (null == httpMethod) {
+            throw new IllegalArgumentException("Unsupported HTTP method: null");
         }
 
-        return okRequest;
+        return requestHttpBuilder.build(httpMethod);
     }
 }

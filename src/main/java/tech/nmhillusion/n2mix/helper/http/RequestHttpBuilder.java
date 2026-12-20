@@ -7,6 +7,7 @@ import okhttp3.MultipartBody;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import org.json.JSONObject;
+import org.springframework.http.HttpMethod;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -118,22 +119,25 @@ public class RequestHttpBuilder {
     }
 
     public Request buildPost() {
-        combinedUrlAndBody();
-
-        return requestBuilder
-                .url(url)
-                .headers(Headers.of(headerMap))
-                .post(buildRequestBody())
-                .build();
+        return build(HttpMethod.POST);
     }
 
     public Request buildGet() {
+        return build(HttpMethod.GET);
+    }
+
+    public Request build(HttpMethod method) {
         combinedUrlAndBody();
+
+        RequestBody requestBody = null;
+        if (null != mediaType) {
+            requestBody = buildRequestBody();
+        }
 
         return requestBuilder
                 .url(url)
                 .headers(Headers.of(headerMap))
-                .get()
+                .method(method.name(), requestBody)
                 .build();
     }
 }
