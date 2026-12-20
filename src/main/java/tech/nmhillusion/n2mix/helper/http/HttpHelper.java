@@ -2,6 +2,7 @@ package tech.nmhillusion.n2mix.helper.http;
 
 import org.springframework.http.HttpMethod;
 
+import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
@@ -54,5 +55,9 @@ public class HttpHelper {
 
     public byte[] httpExecute(RequestHttpBuilder httpBuilder, HttpMethod httpMethod, boolean trustAllCertificates) throws Exception {
         return newCaller().setTrustAllCertificates(trustAllCertificates).httpExecute(httpBuilder, httpMethod);
+    }
+
+    public InputStream httpExecuteStream(RequestHttpBuilder httpBuilder, HttpMethod httpMethod, boolean trustAllCertificates) throws Exception {
+        return newCaller().setTrustAllCertificates(trustAllCertificates).httpExecuteStream(httpBuilder, httpMethod);
     }
 }

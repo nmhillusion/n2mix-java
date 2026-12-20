@@ -9,6 +9,7 @@ import tech.nmhillusion.n2mix.helper.http.RequestHttpBuilder;
 import tech.nmhillusion.n2mix.helper.log.LogHelper;
 import tech.nmhillusion.n2mix.type.ChainMap;
 
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -221,6 +222,34 @@ class HttpHelperTest {
             assertTrue(receivedBody[0].contains("note=67%3Dc%3Dd%3Be"), "actual: " + receivedBody[0]);
             assertFalse(receivedBody[0].contains("orderId=orderId"), "actual: " + receivedBody[0]);
             assertFalse(receivedBody[0].contains("note=note"), "actual: " + receivedBody[0]);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void httpExecuteStreamSupportsRangeAndReadFirstByte() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        final String[] receivedRange = new String[1];
+        server.createContext("/range", exchange -> {
+            receivedRange[0] = exchange.getRequestHeaders().getFirst("Range");
+            byte[] responseBody = new byte[]{'A'};
+            exchange.sendResponseHeaders(206, responseBody.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(responseBody);
+            }
+        });
+        server.setExecutor(Executors.newSingleThreadExecutor());
+        server.start();
+        try {
+            String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/range";
+            try (InputStream stream = httpHelper.httpExecuteStream(new RequestHttpBuilder()
+                    .setUrl(url)
+                    .addHeader("Range", "bytes=0-0"), HttpMethod.GET, false)) {
+                int first = stream.read();
+                assertEquals('A', first);
+            }
+            assertEquals("bytes=0-0", receivedRange[0]);
         } finally {
             server.stop(0);
         }

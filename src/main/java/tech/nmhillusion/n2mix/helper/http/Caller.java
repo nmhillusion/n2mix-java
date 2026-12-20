@@ -13,6 +13,9 @@ import tech.nmhillusion.n2mix.model.ApiErrorResponse;
 import tech.nmhillusion.n2mix.validator.StringValidator;
 
 import javax.net.ssl.*;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
@@ -139,6 +142,57 @@ public class Caller {
                 return null != responseBody ? responseBody.bytes() : new byte[0];
             }
 
+            //-- Mark: Resolve for case HTTP FAILED
+            if (null == responseBody) {
+                throw new ApiResponseException(
+                        new ApiErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR,
+                                "Internal Server Error",
+                                httpBuilder.getUrl() + ", method: " + httpMethod + ", responseBody is null"));
+            } else {
+                String rawResponse = responseBody.string();
+                LogHelper.getLogger(httpHelper).debug(httpBuilder.getUrl() + " -> rawResponse: " + rawResponse + "; httpResponse: " + response);
+                if (!StringValidator.isBlank(rawResponse)) {
+                    JSONObject errorBody = new JSONObject(rawResponse);
+                    throw new ApiResponseException(
+                            new ApiErrorResponse(
+                                    HttpStatus.valueOf(errorBody.getInt("status")),
+                                    errorBody.getString("error"),
+                                    httpBuilder.getUrl() + ", method: " + httpMethod + ",code: " + response.code() + "," + errorBody.getString("message")));
+                } else {
+                    throw new ApiResponseException(
+                            new ApiErrorResponse(
+                                    HttpStatus.valueOf(response.code()),
+                                    response.message(),
+                                    httpBuilder.getUrl() + ", method: " + httpMethod + ",code: " + response.code() + "," + response.message()));
+                }
+            }
+        }
+    }
+
+    public InputStream httpExecuteStream(RequestHttpBuilder httpBuilder, HttpMethod httpMethod) throws Exception {
+        final Request request = buildRequestFromMethod(httpMethod, httpBuilder);
+        final OkHttpClient httpClient = buildClient();
+
+        final Response response = httpClient.newCall(request).execute();
+        final ResponseBody responseBody = response.body();
+        if (response.isSuccessful()) {
+            if (null == responseBody) {
+                response.close();
+                return InputStream.nullInputStream();
+            }
+            return new FilterInputStream(responseBody.byteStream()) {
+                @Override
+                public void close() throws IOException {
+                    try {
+                        super.close();
+                    } finally {
+                        response.close();
+                    }
+                }
+            };
+        }
+
+        try (Response ignored = response) {
             //-- Mark: Resolve for case HTTP FAILED
             if (null == responseBody) {
                 throw new ApiResponseException(
